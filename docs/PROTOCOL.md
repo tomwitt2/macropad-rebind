@@ -796,21 +796,31 @@ wireless switch and never answers `0xFB` at all, where the first does both.
 It lit correctly nine times in a row under alternating colours and then stopped,
 with every subsequent write storing and reading back perfectly.
 
-**The vendor's own software wedges the pad in the first place.** Driven by
-hand on a freshly power-cycled unit, changing colour after colour, it updated
-the display correctly for a while and then stopped — the same fault, provoked
-by the software this hardware shipped with, doing exactly what it was built to
-do. Whatever causes this, it is not something this tool does differently. An
-earlier session on the first pad, where the vendor tool drove colours live
-without visibly failing, was simply shorter than the fault takes to appear.
+**The vendor's own software wedges the pad too — under Wine, at least.**
+Driven by hand on a freshly power-cycled unit, changing colour after colour, it
+updated the display correctly for a while and then stopped, in the same way and
+with the same aftermath. It was running under Wine on Linux, which is a real
+confound for anything timing-shaped, and that should be weighed before leaning
+on this. What it does establish is that the vendor's longer sequence buys no
+immunity: whatever this fault is, doing what the vendor does is not a cure for
+it. An earlier session on the first pad, where the vendor tool drove colours
+live without visibly failing, was simply shorter than the fault takes to
+appear.
 
 **How long it survives varies, so it is not a simple counter.** Measured on
 the second pad: nine repaints under this tool's writes, alternating two colours
 about every two and a half seconds; then, after a power cycle, only three under
 the vendor software driven by hand. An earlier and shorter session on the first
 pad saw no failure at all. A fixed buffer or write count would fail at the same
-number every time. Whatever this is, it is racy or state-dependent — and the
-vendor software, on these measurements, triggers it sooner than this tool does.
+number every time. Whatever this is, it is racy or state-dependent.
+
+> **The vendor numbers carry a caveat.** It was running under Wine, so its
+> timing on the wire is not necessarily its timing on real Windows, and no
+> Windows machine was available to check. Treat "three" as evidence that the
+> vendor's sequence does not confer immunity, not as a measurement of the
+> vendor's behaviour. What needs no caveat is this tool's own nine: that path
+> is plain Linux hidraw with no emulation anywhere, so whatever provokes the
+> fault is reachable from an ordinary host writing ordinary reports.
 
 **And it cannot clear one either.** Run against a pad that was already
 wedged and used to set two keys, its writes stored — reading `0xFA 0xB0 0`

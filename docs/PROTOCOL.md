@@ -790,6 +790,32 @@ Pressing the pad's own layer button does not help: with three layers holding
 three different stored colours, the display did not change for any of them.
 So it is not reading from storage at all in this state.
 
+**It is not one faulty unit.** A second pad, bought separately and factory
+fresh, wedges the same way. It is not even the same hardware: it has no
+wireless switch and never answers `0xFB` at all, where the first does both.
+It lit correctly nine times in a row under alternating colours and then stopped,
+with every subsequent write storing and reading back perfectly.
+
+**The vendor's own software cannot clear it either.** With a pad already
+wedged, the Windows configurator was run at full speed under Wine and used to
+set two keys. Its writes stored — reading `0xFA 0xB0 0` afterwards showed the
+two keys it had changed — and the display did not move. That is the same
+failure, from the software this hardware shipped with. Nothing about this tool
+provokes it, and no host can fix it.
+
+**A USB bus reset does not clear it.** `USBDEVFS_RESET` on the device node
+changes nothing on the display. Power has to go away.
+
+**Sending what the vendor sends does not prevent it.** The vendor's full
+update is longer than this tool's: after the three layer records it reads all
+three back, then sends a record this tool has never sent —
+
+    03 FD 00 01 01 00 00 00 00 00 00  then 17 bytes of 0x32 spaced every three
+
+— and only then commits. Replaying that whole shape, colour after colour, did
+not keep the display alive either. The extra record is most likely a
+brightness table (`0x32` is 50); its exact meaning is still unknown.
+
 Nothing sent over USB brings it back. Tried and failed, each verified by
 camera: a plain write, a key-record preamble first, 64-byte reports instead
 of 65, `0xFB` first, a `0xFA B0` read first, the vendor's pattern of mode `0`

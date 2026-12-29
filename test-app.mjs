@@ -100,7 +100,7 @@ const windowStub = { addEventListener() {} };
    stored write means swapping that byte and nothing else. */
 function makeDevice({ keys = 12, knobs = 2, pid = 0x8842, vid = 0x1189, silent = false, fbByte = 0xfb, knobSlotList = null,
                       descriptor = null, usagePage = 0xff00, productName = "USB Composite Device",
-                      ch3 = false } = {}) {
+                      ch3 = false, noIdentify = false } = {}) {
   const listeners = [];
   const sent = [];
   // `descriptor` ({ inputReports, outputReports, featureReports }) makes this
@@ -181,6 +181,9 @@ function makeDevice({ keys = 12, knobs = 2, pid = 0x8842, vid = 0x1189, silent =
       const b = bare && raw[0] === 0x03 ? raw.slice(1) : raw;
       sent.push({ id, b, raw });
       if (silent && (b[0] === 0xfb || b[0] === 0xfa)) return;
+      // A real 514c:8850 4x4 with no wireless switch never answers 0xFB and
+      // still answers every read. `noIdentify` is that pad.
+      if (noIdentify && b[0] === 0xfb) return;
       if (b[0] === 0xfb) { emit([fbByte, keys, knobs]); return; }
       if (ch3) {
         if (b[0] === 0xfd && b[1] !== 0xfe && !this.deaf) {
@@ -684,8 +687,11 @@ eq("it stays ch57x-3", app.effDialect(), "ch57x-3");
 eq("  Read stays disabled", app.$("btnRead").disabled, true);
 eq("  Apply lighting stays disabled", app.$("btnApplyLed").disabled, true);
 eq("  Repair stays disabled (nothing answered)", app.$("btnRepair").disabled, true);
-ok("  only a wake-up and 0xFB were sent, no writes",
-   mute.sent.every(r => r.b.every(x => x === 0) || r.b[0] === 0xfb));
+// Identify and the read probe that follows it are both reads. What must not
+// happen to a keypad that says nothing is a *write*.
+ok("  nothing was written to it",
+   mute.sent.every(r => r.b.every(x => x === 0) ||
+                        r.b[0] === 0xfb || r.b[0] === 0xfa));
 console.log("\n  and picking a format by hand refreshes the controls");
 app.$("formatPick").onchange({ target: { value: "ch57x-1" } });
 eq("forcing Standard enables Read", app.$("btnRead").disabled, false);
@@ -703,7 +709,10 @@ const beforeStray = logText().length;
 await app.connect(false);
 eq("a reply not starting with 0xFB is not evidence", app.effDialect(), "ch57x-3");
 ok("  and the log says why", /does not begin with 0xFB/.test(logText().slice(beforeStray)));
-eq("  Read stays disabled", app.$("btnRead").disabled, true);
+// Its reply was not evidence about the *format*, but it does answer a read
+// when asked, and that is evidence about reading. Capabilities follow what the
+// keypad demonstrates, not what its silence might have implied.
+eq("  but Read is offered, because it answers one", app.$("btnRead").disabled, false);
 current = device; app.disconnected();
 
 console.log("\n  and one whose answer describes a layout Standard cannot address");
@@ -854,7 +863,7 @@ console.log("\n  a 4x4 that will not identify itself gets nothing it cannot be s
   eq("read is withdrawn",     app.effCaps().read, false);
   eq("  and so is lighting",  app.effCaps().led, false);
   eq("  Read is disabled",    app.$("btnRead").disabled, true);
-  ok("  and the log says why", /did not answer the identify command/.test(mlog));
+  ok("  and the log says why", /answered neither the identify command nor a read/.test(mlog));
   // The narrowing belongs to the keypad, not to the format, so re-picking the
   // same format by hand does not argue it away -- this pad still did not answer.
   app.setForced("ch57x-3");
@@ -921,6 +930,50 @@ console.log("\n  a read keeps the keypad's own knob numbering");
   ok("  key 16 is still a key", !!after[16]);
   eq("  knob 3's last action still sits at slot 25", !!after[25], true);
   eq("  and nothing was pushed past the last slot", after[26], undefined);
+}
+
+console.log("\n  a 4x4 that never identifies itself but answers every read");
+{
+  /* The second unit here. Bought alongside the first, identical but for
+     having no wireless switch, and it is silent to 0xFB however many times
+     it is asked -- before a read, after a read, with and without the wake-up
+     report. It still returns all 25 binding records and its lighting record.
+     Inferring from the silence that it could do neither would have taken a
+     fully capable keypad and offered its owner a write-only tool. */
+  const quiet = makeDevice({ vid: 0x514c, pid: 0x8850, keys: 16, knobs: 3,
+                             ch3: true, noIdentify: true });
+  current = quiet; app.disconnected();
+  const beforeQuiet = logText().length;
+  await app.connect(false);
+  const qlog = logText().slice(beforeQuiet);
+
+  ok("it was asked, and said nothing",
+     quiet.sent.some(r => r.b[0] === 0xfb));
+  ok("  so it was asked to read instead",
+     quiet.sent.some(r => r.b[0] === 0xfa && r.b[1] !== 0xb0));
+  ok("  and asked about its lighting",
+     quiet.sent.some(r => r.b[0] === 0xfa && r.b[1] === 0xb0));
+  eq("read survives the silence",    app.effCaps().read, true);
+  eq("  and so does lighting",       app.effCaps().led,  true);
+  eq("  and per-key colour with it", app.effCaps().rgb,  true);
+  eq("Read is offered",              app.$("btnRead").disabled, false);
+  eq("  and Apply lighting",         app.$("btnApplyLed").disabled, false);
+  ok("  and the log credits the keypad, not the guess",
+     /does answer/.test(qlog));
+  // Writing is the point of the tool, and a keypad that reads back has proved
+  // itself as well as one that identifies. Gating this on 0xFB alone made the
+  // only pad that needed the leniency the one pad that could not be written to.
+  eq("  and Write, which is the point",  app.$("btnWrite").disabled, false);
+  // Identity repair still needs an answer to 0xFB, which never came: it sends
+  // 0xFC, and guessing at a keypad's identity is how one gets bricked.
+  eq("but Repair stays off", app.$("btnRepair").disabled, true);
+  eq("  and Blank with it",  app.$("btnBlank").disabled, true);
+
+  // And it can actually be read, which is the whole claim.
+  await app.readAll();
+  const bound = Object.keys(app.profile().layers[0].bindings).length;
+  eq("  reading it really works", bound, 25);
+  current = device; app.disconnected();
 }
 
 const allLog = logText();

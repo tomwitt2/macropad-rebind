@@ -1930,20 +1930,37 @@ async function connect(broad) {
     // confirmed on hardware and its format is already disputed, so it is not
     // second-guessed here; LCTECH's expects nothing but its own reports.
     let found = null;
+    // Set when 0xFB has already been put to this keypad in this connect, so it
+    // is not asked twice; and when a read answered, which is proof in its own
+    // right that this is one of these keypads.
+    let askedIdentify = false, readProved = false;
     if (!forcedDialect && dialect === "ch57x-3") {
+      askedIdentify = true;
       const probe = await detect(true);
       // Keep the answer either way. A 4x4 pad is too wide for the standard
       // format to address but answers 0xFB and 0xFA perfectly well in its
       // own, and asking twice wastes 2.5s of timeouts for nothing.
       found = probe;
       if (!probe) {
-        // It did not answer. Read-back and lighting for this format rest on
-        // one keypad that did, so they are not claimed for this one.
-        narrowed = { for: "ch57x-3", caps: { read: false, led: false, rgb: false } };
-        log(`This keypad did not answer the identify command, so read-back and ` +
-            `lighting are switched off for it — those are confirmed on one keypad ` +
-            `of this format, and this is not behaving like it. Writing bindings ` +
-            `still works.`, "w");
+        // Silence here says nothing about reading or lighting. A second 4x4,
+        // bought alongside the first and differing only in having no wireless
+        // switch, never answers 0xFB at all and yet returns all 25 of its
+        // records and its lighting record on request. Switching both off on
+        // the strength of the silence would have left that pad looking far
+        // less capable than it is. So ask the keypad instead of inferring.
+        const can = await probeReadBack();
+        readProved = can.read || can.light;
+        if (!can.read || !can.light)
+          narrowed = { for: "ch57x-3",
+                       caps: { read: can.read, led: can.light, rgb: can.light } };
+        log(can.read || can.light
+          ? `This keypad did not answer the identify command, but it does answer ` +
+            `${[can.read && "the read command", can.light && "the lighting read"]
+                .filter(Boolean).join(" and ")}, so ` +
+            `${can.read && can.light ? "both are" : "that is"} switched on.`
+          : `This keypad answered neither the identify command nor a read, so ` +
+            `read-back and lighting are switched off for it. Writing bindings ` +
+            `still works.`, can.read || can.light ? "g" : "w");
       }
       if (probe && layoutFits(probe, DIALECT_CAPS[IMPLEMENTED_DIALECT])) {
         log(`This keypad's USB id is listed under the "${dialectName(dialect)}" format, but it ` +
@@ -1985,9 +2002,16 @@ async function connect(broad) {
     // layout is proof it really does speak this protocol.
 
     if (caps.read) {
-      found = found || await detect();
-      verified = !!found && layoutFits(found, caps);
-      answered = verified;
+      if (!askedIdentify) found = found || await detect();
+      const fits = !!found && layoutFits(found, caps);
+      // A keypad that answers a read has shown it speaks this protocol just as
+      // surely as one that answers 0xFB -- proving that is all 0xFB was being
+      // used for here. Tying writing to 0xFB alone left the 4x4 with no
+      // wireless switch, which reads back perfectly, unable to be written to.
+      verified = fits || readProved;
+      // Blanking and identity repair still need the real answer: they send
+      // 0xFC, and guessing at a keypad's identity is how one gets bricked.
+      answered = fits;
     } else {
       // Nothing to ask, so nothing to verify. Trust the user's model choice.
       verified = true;
@@ -2392,6 +2416,36 @@ function readCommand(keys, knobs, layerNumber) {
 }
 
 /** Pull every stored record off the device and return it as a profile. */
+/* Does this keypad answer a read, whatever it did about identify?
+
+   Both questions are asked of the hardware rather than guessed from the USB
+   id or from the silence that preceded them, because the two 4x4 units here
+   disagree: one answers 0xFB, the other never does, and both read back fully.
+   The binding read is addressed with whatever layout is currently selected,
+   which is the best information available when the keypad will not say. */
+async function probeReadBack() {
+  const out = { read: false, light: false };
+  try {
+    const recs = (await Promise.all([
+      collect(1, 900),
+      send(msg(readCommand(layout.keys, layout.knobs, 1))),
+    ]))[0];
+    out.read = recs.some(r => r[0] === 0xFA);
+  } catch { /* a keypad that refuses is exactly what is being tested for */ }
+  // Records from the read above keep arriving for a while, and a binding
+  // record is indistinguishable from a lighting record by its first two bytes.
+  // Let them finish before asking the next question.
+  try { await collect(Infinity, 400); } catch { /* nothing to drain */ }
+  try {
+    const got = (await Promise.all([
+      collect(1, 600),
+      send(msg([0xFA, LED_SLOT, 0])),
+    ]))[0];
+    out.light = got.some(r => r[0] === 0xFA);
+  } catch { /* as above */ }
+  return out;
+}
+
 async function readDeviceProfile(keys, knobs, verbose, withLighting) {
   const want = keys + 3 * knobs;
   const next = blankProfile();

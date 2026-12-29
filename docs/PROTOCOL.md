@@ -796,12 +796,20 @@ wireless switch and never answers `0xFB` at all, where the first does both.
 It lit correctly nine times in a row under alternating colours and then stopped,
 with every subsequent write storing and reading back perfectly.
 
-**The vendor's own software cannot clear it either.** With a pad already
-wedged, the Windows configurator was run at full speed under Wine and used to
-set two keys. Its writes stored — reading `0xFA 0xB0 0` afterwards showed the
-two keys it had changed — and the display did not move. That is the same
-failure, from the software this hardware shipped with. Nothing about this tool
-provokes it, and no host can fix it.
+**The vendor's own software wedges the pad in the first place.** Driven by
+hand on a freshly power-cycled unit, changing colour after colour, it updated
+the display correctly for a while and then stopped — the same fault, provoked
+by the software this hardware shipped with, doing exactly what it was built to
+do. Whatever causes this, it is not something this tool does differently. An
+earlier session on the first pad, where the vendor tool drove colours live
+without visibly failing, was simply shorter than the fault takes to appear.
+
+**And it cannot clear one either.** Run against a pad that was already
+wedged and used to set two keys, its writes stored — reading `0xFA 0xB0 0`
+afterwards showed the two keys it had changed — and the display did not move.
+Note that its own window looked perfectly healthy throughout, because a wedged
+pad accepts and stores everything. That is the trap this whole chapter exists
+to warn about.
 
 **A USB bus reset does not clear it.** `USBDEVFS_RESET` on the device node
 changes nothing on the display. Power has to go away.

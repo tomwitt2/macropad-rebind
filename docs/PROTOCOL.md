@@ -804,6 +804,14 @@ do. Whatever causes this, it is not something this tool does differently. An
 earlier session on the first pad, where the vendor tool drove colours live
 without visibly failing, was simply shorter than the fault takes to appear.
 
+**How long it survives varies, so it is not a simple counter.** Measured on
+the second pad: nine repaints under this tool's writes, alternating two colours
+about every two and a half seconds; then, after a power cycle, only three under
+the vendor software driven by hand. An earlier and shorter session on the first
+pad saw no failure at all. A fixed buffer or write count would fail at the same
+number every time. Whatever this is, it is racy or state-dependent — and the
+vendor software, on these measurements, triggers it sooner than this tool does.
+
 **And it cannot clear one either.** Run against a pad that was already
 wedged and used to set two keys, its writes stored — reading `0xFA 0xB0 0`
 afterwards showed the two keys it had changed — and the display did not move.

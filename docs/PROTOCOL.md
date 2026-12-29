@@ -812,7 +812,25 @@ the second pad: nine repaints under this tool's writes, alternating two colours
 about every two and a half seconds; then, after a power cycle, only three under
 the vendor software driven by hand. An earlier and shorter session on the first
 pad saw no failure at all. A fixed buffer or write count would fail at the same
-number every time. Whatever this is, it is racy or state-dependent.
+number every time. Whatever this is, it is racy or state-dependent, and it
+responds to how hard the keypad is driven. Three runs on the same unit, each
+from a power cycle, each verified by camera:
+
+| Gap between the 4 reports | Gap between updates | Repaints before it froze |
+|---|---|---|
+| 4 ms | ~2.5 s | 9 |
+| 4 ms | 8 s | 15 |
+| 150 ms | ~3 s | ~20 |
+
+Writing more gently roughly doubles how many changes the display will follow,
+and never prevents the fault. Note what the middle row rules out: spacing the
+*updates* eightfold still left each burst of four reports as tight as before,
+and bought far less than spacing the reports within a burst did. Whatever is
+being overrun is inside a single update.
+
+Treat the ordering, not the numbers: one run per condition, on a pad that has
+also produced 3 and 21 under other conditions. The direction is consistent and
+the mechanism is clear enough to act on; the magnitudes are not reliable.
 
 > **The vendor numbers carry a caveat.** It was running under Wine, so its
 > timing on the wire is not necessarily its timing on real Windows, and no

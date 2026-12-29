@@ -179,7 +179,7 @@ function makeDevice({ keys = 12, knobs = 2, pid = 0x8842, vid = 0x1189, silent =
       }
       const raw = Array.from(data);
       const b = bare && raw[0] === 0x03 ? raw.slice(1) : raw;
-      sent.push({ id, b, raw });
+      sent.push({ id, b, raw, t: Date.now() });
       if (silent && (b[0] === 0xfb || b[0] === 0xfa)) return;
       // A real 514c:8850 4x4 with no wireless switch never answers 0xFB and
       // still answers every read. `noIdentify` is that pad.
@@ -973,6 +973,28 @@ console.log("\n  a 4x4 that never identifies itself but answers every read");
   await app.readAll();
   const bound = Object.keys(app.profile().layers[0].bindings).length;
   eq("  reading it really works", bound, 25);
+  current = device; app.disconnected();
+}
+
+console.log("\n  lighting reports are spaced out on purpose");
+{
+  /* The keypad stops redrawing after a while and only a power cycle revives
+     it -- the vendor's own software provokes it too. Measured on hardware,
+     spacing the reports within one lighting write roughly doubles how many
+     colour changes the display will follow before that happens. Half a second
+     of latency buys it. A future reader seeing three awaited sleeps in a row
+     could easily take them for an accident, so this fails if they go. */
+  const pad = makeDevice({ vid: 0x514c, pid: 0x8850, keys: 16, knobs: 3, ch3: true });
+  current = pad; app.disconnected();
+  await app.connect(false);
+  pad.sent.length = 0;
+  await app.applyLed();
+
+  const led = pad.sent.filter(r => r.b[0] === 0xfe && r.b[1] === 0xb0);
+  eq("one lighting report per layer", led.length, 3);
+  const gaps = led.slice(1).map((r, i) => r.t - led[i].t);
+  ok(`  and they are spaced apart (${gaps.join("ms, ")}ms)`,
+     gaps.every(g => g >= 100));
   current = device; app.disconnected();
 }
 

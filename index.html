@@ -747,6 +747,27 @@ const RGB_KEYS  = 16;   // triplets the record carries for keys
    but there is no control for a colour that provably does nothing, and the
    editor says so rather than leaving someone to discover it. */
 const RGB_KNOBS = 3;
+/* How long to wait between the reports of one lighting write.
+
+   This hardware stops redrawing after a while: writes keep being accepted and
+   read back correctly, and the keys keep showing whatever they last showed,
+   until it loses power. Nothing sent over USB brings it back, and the vendor's
+   own software provokes it too -- see docs/PROTOCOL.md. It cannot be fixed
+   from here.
+
+   It can be postponed. Three camera-verified runs on one pad, each from a
+   power cycle: 9 colour changes followed with the reports 4ms apart, 15 with
+   the updates spread to 8s, about 20 with the reports spread to 150ms. Spacing
+   the reports *within* a write helps most, which puts whatever is overrun
+   inside a single write rather than between them.
+
+   So this is half a second added to a lighting write, in exchange for roughly
+   twice as many changes before the keypad needs unplugging -- which is the
+   difference between finishing a colour scheme and giving up part way. It is
+   deliberately not a bare number inline: it is a workaround for someone else's
+   firmware bug and should not read like an accident. */
+const LIGHTING_GAP_MS = 150;
+
 const RGB_MODE_STEADY = 1;
 const RGB_DEFAULT = "#4a86ff";
 /* The vendor software names none of these -- its UI says "LED Mode" six
@@ -2096,6 +2117,16 @@ async function collect(want, ms) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/* Send lighting reports with a gap between them. See LIGHTING_GAP_MS: the
+   gap is the point, not an implementation detail. No gap after the last one,
+   which would only delay the log line. */
+async function sendPaced(reports) {
+  for (let i = 0; i < reports.length; i++) {
+    await send(reports[i]);
+    if (i < reports.length - 1) await sleep(LIGHTING_GAP_MS);
+  }
+}
+
 async function send(report, label) {
   // The 0x03 moved into the data for report-id-less devices belongs to the
   // ch57x formats. LCTECH's messages start with their own type byte.
@@ -2244,7 +2275,7 @@ async function writeAll() {
       }
     }
     layer = saved;
-    for (const r of lightingReports(profile)) await send(r);
+    await sendPaced(lightingReports(profile));
     log(`Sent ${slots} binding${slots === 1 ? "" : "s"}` +
         (effCaps().led ? ` and ${N_LAYERS} backlight settings.` : `.`));
 
@@ -2296,7 +2327,7 @@ async function applyLed() {
   btn.disabled = true;
   try {
     const reports = lightingReports(profile);
-    for (const r of reports) await send(r);
+    await sendPaced(reports);
     // Claiming success having sent nothing is worse than saying nothing: it
     // sends someone looking at their keypad for a change that was never asked
     // for. lightingReports returns [] whenever the format has no lighting.

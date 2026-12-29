@@ -734,6 +734,14 @@ plausibly for why the owner of this pad had never seen its backlight at all.
 **The layer byte is 0-based here and 1-based in a key record.** Both were
 checked against the same pad. They really do differ.
 
+**Each layer really does display its own colours.** Confirmed by storing three
+distinct schemes — a green/magenta checkerboard on layer 1, all cyan on 2, all
+red on 3 — then power-cycling and stepping through the pad's layer button: each
+layer showed its own. Worth stating plainly, because every earlier observation
+of the lighting *not* following the layer was taken while the pad was in the
+wedged state described below, where it stops repainting for any reason at all.
+A pad that ignores its own layer button is wedged, not working as designed.
+
 **The colour is plain 24-bit RGB.** The vendor binary is full of `LED_color_1`
 through `LED_color_56` and masks colour nibbles in `SetRgb_Led_Key`, all of which
 reads like a palette index and is not — those are its own swatch list. Only the

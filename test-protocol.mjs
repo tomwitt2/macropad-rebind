@@ -207,6 +207,27 @@ for (const l of LAYOUTS.filter(x => x.keys)) {
   eq(`${l.keys}k/${l.knobs}n covers slots 1..${l.keys}`, ok, true);
 }
 // 11 keys in a 4x3 grid leaves exactly one hole, and it must read as a hole.
+/* The 4x4 pads number their keys the other way round.
+
+   Measured on a 514c:8850 with 16 keys and 3 knobs: all 25 slots bound to a
+   distinct character and pressed. Keys 1-16 typed in reading order, left to
+   right and then down, so slot 1 is the top-left key and slot 16 the
+   bottom-right. The 12-key pads run up each column instead, which is why this
+   cannot be one formula for everything. Drawing a 4x4 the 12-key way puts
+   slot 1 at the bottom-left and transposes the whole grid. */
+{
+  const L16 = findLayout(16, 3);
+  eq("a 4x4 is numbered in reading order",
+     gridOrder(L16).join(","), "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16");
+  eq("  slot 1 is the top-left key",     gridOrder(L16)[0], 1);
+  eq("  slot 16 is the bottom-right",    gridOrder(L16)[15], 16);
+  eq("  and the editor agrees",          posOfSlot(L16).get(1), 1);
+  eq("  both ways round",                posOfSlot(L16).get(16), 16);
+  // The 12-key pads keep the numbering that was verified on them.
+  eq("12-key pads are untouched by this",
+     gridOrder(findLayout(12, 2)).join(","), "4,8,12,3,7,11,2,6,10,1,5,9");
+}
+
 eq("11+3 leaves one empty cell", gridOrder(findLayout(11,3)).filter(x => x === 0).length, 1);
 eq("  and still shows 11 keys",  gridOrder(findLayout(11,3)).filter(Boolean).length, 11);
 // 12+2 and 12+3 are genuinely different shapes, not a typo.

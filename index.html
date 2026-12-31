@@ -1023,10 +1023,10 @@ const LAYOUTS = [
      "0xFA 16 3" yields 16 records and stops; "0xFA 25 0" yields all 25.
      The firmware counts slots and does not care how the total is split --
      the same quirk the 12-key/4-knob SikaiCase shows above. */
-  { keys: 16, knobs: 0, cols: 4, rows: 4 },   // ch57x-3 "4x4" devices
-  { keys: 16, knobs: 1, cols: 4, rows: 4, readAs: [19, 0] },
-  { keys: 16, knobs: 2, cols: 4, rows: 4, readAs: [22, 0] },
-  { keys: 16, knobs: 3, cols: 4, rows: 4, readAs: [25, 0] },
+  { keys: 16, knobs: 0, cols: 4, rows: 4, rowMajor: true },   // ch57x-3 "4x4"
+  { keys: 16, knobs: 1, cols: 4, rows: 4, readAs: [19, 0], rowMajor: true },
+  { keys: 16, knobs: 2, cols: 4, rows: 4, readAs: [22, 0], rowMajor: true },
+  { keys: 16, knobs: 3, cols: 4, rows: 4, readAs: [25, 0], rowMajor: true },
 ];
 const DEFAULT_LAYOUT = { keys: 12, knobs: 2, cols: 3, rows: 4 };
 
@@ -1074,7 +1074,14 @@ function gridOrder(l) {
         case "counter-clockwise": hr = dc;              hc = l.cols - 1 - dr; break;
         default:                  hr = dr;              hc = dc;
       }
-      const slot = hc * l.rows + (l.rows - hr);
+      // Two conventions, both measured. The 12-key pads number their keys up
+      // each column, so slot 1 is the bottom-left. The 4x4 pads number theirs
+      // in reading order, slot 1 top-left -- confirmed by binding all 25 slots
+      // on a 514c:8850 to distinct characters and pressing every one. Using
+      // the column rule on a 4x4 transposes the whole grid, so the key that is
+      // clicked is not the key that gets programmed.
+      const slot = l.rowMajor ? hr * l.cols + hc + 1
+                              : hc * l.rows + (l.rows - hr);
       order.push(slot >= 1 && slot <= l.keys ? slot : 0);
     }
   return order;
